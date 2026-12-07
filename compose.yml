@@ -1,0 +1,147 @@
+name: rivage-banque
+
+x-java: &java
+  image: ${BANK_BACKEND_IMAGE:-rivage-banque/backend:local}
+  pull_policy: never
+  restart: unless-stopped
+  mem_limit: 480m
+  healthcheck:
+    test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${PORT}/actuator/health"]
+    interval: 5s
+    timeout: 4s
+    retries: 20
+    start_period: 20s
+
+x-java-env: &java-env
+  JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xms48m -XX:MaxRAMPercentage=64
+  EUREKA_URL: http://discovery-service:8761/eureka/
+  CONFIG_URL: http://config-service:8888
+
+x-business-env: &business-env
+  <<: *java-env
+  AXON_SERVERS: axonserver:8124
+  BANK_DATA_DIR: /var/lib/bank
+
+x-business-depends: &business-depends
+  config-service:
+    condition: service_healthy
+  axonserver:
+    condition: service_healthy
+
+services:
+  axonserver:
+    image: axoniq/axonserver:2024.2.24
+    hostname: axonserver
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xms64m -Xmx480m
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+      AXONIQ_AXONSERVER_HOSTNAME: axonserver
+      AXONIQ_AXONSERVER_EVENT_STORAGE: /axonserver/events
+      AXONIQ_AXONSERVER_SNAPSHOT_STORAGE: /axonserver/events
+      AXONIQ_AXONSERVER_PID_FILE_LOCATION: /axonserver/data
+      AXONIQ_AXONSERVER_REPLICATION_LOG_STORAGE_FOLDER: /axonserver/log
+    healthcheck:
+      test: ["CMD-SHELL", "curl --silent --fail http://127.0.0.1:8024/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 20s
+    ports:
+      - "127.0.0.1:${BANK_AXON_PORT:-18025}:8024"
+    volumes:
+      - axon-data:/axonserver/data
+      - axon-events:/axonserver/events
+      - axon-logs:/axonserver/log
+
+  discovery-service:
+    <<: *java
+    build:
+      context: .
+    command: ["discovery-service.jar"]
+    environment:
+      <<: *java-env
+      PORT: 8761
+    ports:
+      - "127.0.0.1:${BANK_EUREKA_PORT:-18762}:8761"
+
+  config-service:
+    <<: *java
+    command: ["config-service.jar"]
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+    environment:
+      <<: *java-env
+      PORT: 8888
+
+  gateway-service:
+    <<: *java
+    command: ["gateway-service.jar"]
+    depends_on:
+      config-service:
+        condition: service_healthy
+    environment:
+      <<: *java-env
+      PORT: 8080
+
+  beneficiary-service:
+    <<: *java
+    command: ["beneficiary-service.jar"]
+    depends_on: *business-depends
+    environment:
+      <<: *business-env
+      PORT: 8081
+    volumes:
+      - beneficiary-read:/var/lib/bank
+
+  transfer-service:
+    <<: *java
+    command: ["transfer-service.jar"]
+    depends_on: *business-depends
+    environment:
+      <<: *business-env
+      PORT: 8082
+    volumes:
+      - transfer-read:/var/lib/bank
+
+  chat-bot-service:
+    <<: *java
+    command: ["chat-bot-service.jar"]
+    depends_on:
+      config-service:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      <<: *java-env
+      PORT: 8083
+      BENEFICIARY_MCP_URL: http://beneficiary-service:8081
+      TRANSFER_MCP_URL: http://transfer-service:8082
+      CHAT_MODEL_PROVIDER: ${CHAT_MODEL_PROVIDER:-none}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+
+  frontend:
+    image: ${BANK_FRONTEND_IMAGE:-rivage-banque/frontend:local}
+    build: ./frontend
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      gateway-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${BANK_WEB_PORT:-8090}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+volumes:
+  axon-data:
+  axon-events:
+  axon-logs:
+  beneficiary-read:
+  transfer-read:

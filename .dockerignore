@@ -1,0 +1,11 @@
+.git
+.local
+**/target
+frontend
+docs
+Rapport & Compte rendu
+*.pdf
+.env*
+README.md
+scripts
+.github
