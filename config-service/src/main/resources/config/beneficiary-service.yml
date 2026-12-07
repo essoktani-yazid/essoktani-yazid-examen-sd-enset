@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: jdbc:h2:file:${BANK_DATA_DIR:./.local/data}/beneficiaries
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+  ai:
+    mcp:
+      server:
+        name: beneficiary-read-model
+        version: 1.0.0
+        protocol: STREAMABLE
+        capabilities:
+          resource: false
+          prompt: false
+          completion: false
+axon:
+  axonserver:
+    servers: ${AXON_SERVERS:localhost:8124}
+  serializer:
+    general: jackson
+    events: jackson
+    messages: jackson
+  eventhandling:
+    processors:
+      beneficiary-projection:
+        mode: tracking
+        initial-segment-count: 1
