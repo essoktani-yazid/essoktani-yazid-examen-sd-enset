@@ -1,0 +1,21 @@
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 3000
+            response-timeout: 40s
+          routes:
+            - id: beneficiaries
+              uri: lb://beneficiary-service
+              predicates:
+                - Path=/api/beneficiaries,/api/beneficiaries/**
+            - id: transfers
+              uri: lb://transfer-service
+              predicates:
+                - Path=/api/transfers,/api/transfers/**
+            - id: assistant
+              uri: lb://chat-bot-service
+              predicates:
+                - Path=/api/chat
