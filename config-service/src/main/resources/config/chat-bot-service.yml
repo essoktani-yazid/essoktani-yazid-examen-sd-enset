@@ -1,0 +1,19 @@
+spring:
+  ai:
+    model:
+      chat: ${CHAT_MODEL_PROVIDER:none}
+    ollama:
+      base-url: ${OLLAMA_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${OLLAMA_MODEL:llama3.2:3b}
+          temperature: 0
+          num-predict: 16
+  http:
+    client:
+      connect-timeout: 3s
+      read-timeout: 20s
+assistant:
+  mcp:
+    beneficiary-url: ${BENEFICIARY_MCP_URL:http://localhost:8081}
+    transfer-url: ${TRANSFER_MCP_URL:http://localhost:8082}
